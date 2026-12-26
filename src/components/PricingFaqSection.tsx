@@ -1,6 +1,6 @@
 "use client";
 
-import { PRICING_COMPARISON, PRICING_TIERS } from "@/src/data/cakraweb";
+import { PRICING_COMPARISON, PRICING_TIERS, type PricingTier } from "@/src/data/cakraweb";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -13,6 +13,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 interface PricingFaqSectionProps {
+  tiers?: (PricingTier & { isCustomLink?: boolean; checkoutPrice?: number })[];
+  onBuyPackage?: (tierSlug: string) => void;
   onOpenConsultation: (context?: { source?: string; packageName?: string }) => void;
 }
 
@@ -91,10 +93,13 @@ function FragmentGroup({
 }
 
 export function PricingFaqSection({
+  tiers,
+  onBuyPackage,
   onOpenConsultation,
 }: PricingFaqSectionProps) {
   const [showComparison, setShowComparison] = useState(false);
   const prefersReduced = useReducedMotion();
+  const pricingList = tiers && tiers.length > 0 ? tiers : PRICING_TIERS;
 
   return (
     <section
@@ -133,8 +138,11 @@ export function PricingFaqSection({
           }}
           className="mt-12 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3"
         >
-          {PRICING_TIERS.map((tier) => {
+          {pricingList.map((tier) => {
             const isPopular = Boolean(tier.popular);
+            const useCustomLink =
+              ("isCustomLink" in tier && Boolean(tier.isCustomLink)) ||
+              tier.id === "enterprise-custom";
             return (
               <motion.article
                 key={tier.id}
@@ -197,7 +205,7 @@ export function PricingFaqSection({
                   </ul>
                 </div>
 
-                {tier.id === "enterprise-custom" ? (
+                {useCustomLink ? (
                   <Link
                     href="/custom-pack"
                     className="mt-8 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-5 text-sm font-semibold text-[#0F172A] transition-colors hover:border-[#8B1E2B] hover:bg-[#FDF2F4] hover:text-[#8B1E2B]"
@@ -211,10 +219,12 @@ export function PricingFaqSection({
                     whileHover={{ y: -1 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() =>
-                      onOpenConsultation({
-                        source: `Paket ${tier.name}`,
-                        packageName: `${tier.name} (${tier.priceLabel})`,
-                      })
+                      onBuyPackage
+                        ? onBuyPackage(tier.id)
+                        : onOpenConsultation({
+                            source: `Paket ${tier.name}`,
+                            packageName: `${tier.name} (${tier.priceLabel})`,
+                          })
                     }
                     className={`mt-8 inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-colors ${
                       isPopular

@@ -1,11 +1,19 @@
 "use client";
 
-import { CLIENT_TESTIMONIALS } from "@/src/data/cakraweb";
+import { CLIENT_TESTIMONIALS, type TestimonialItem } from "@/src/data/cakraweb";
 import { motion, useReducedMotion } from "framer-motion";
 import { Star } from "lucide-react";
 
-export function TestimonialsMarqueeSection() {
+export function TestimonialsMarqueeSection({
+  testimonials,
+}: {
+  testimonials?: TestimonialItem[];
+}) {
   const prefersReduced = useReducedMotion();
+  const list =
+    testimonials && testimonials.length > 0
+      ? testimonials
+      : CLIENT_TESTIMONIALS;
 
   return (
     <section
@@ -39,10 +47,10 @@ export function TestimonialsMarqueeSection() {
           className="marquee-track items-stretch gap-5"
           data-running={!prefersReduced ? "true" : "false"}
         >
-          {[...CLIENT_TESTIMONIALS, ...CLIENT_TESTIMONIALS].map((item, idx) => (
+          {[...list, ...list].map((item, idx) => (
             <article
               key={`${item.id}-${idx}`}
-              aria-hidden={idx >= CLIENT_TESTIMONIALS.length}
+              aria-hidden={idx >= list.length}
               className="flex w-[330px] shrink-0 flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:w-[375px]"
             >
               <div>

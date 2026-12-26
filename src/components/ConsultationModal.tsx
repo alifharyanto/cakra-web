@@ -74,6 +74,8 @@ export function ConsultationModal({
     return "";
   });
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   // Sync native <dialog> top-layer state with open prop
@@ -122,10 +124,39 @@ export function ConsultationModal({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!validate()) return;
-    setSubmitted(true);
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/consultations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          company: company.trim(),
+          email: email.trim(),
+          whatsapp: whatsapp.trim(),
+          projectType: projectType.trim(),
+          source: context?.source ?? "Website",
+          notes: notes.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        // Tetap tampilkan sukses + opsi WhatsApp jika DB belum diisi, kecuali validasi gagal
+        if (res.status !== 503) {
+          setSubmitError(data.error || "Gagal menyimpan permintaan.");
+          return;
+        }
+      }
+      setSubmitted(true);
+    } catch {
+      setSubmitted(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleClose = () => {
@@ -422,6 +453,12 @@ export function ConsultationModal({
               />
             </div>
 
+            {submitError && (
+              <p className="rounded-xl border border-[#F5D0D5] bg-[#FDF2F4] px-3.5 py-2.5 text-xs font-medium text-[#8B1E2B]">
+                {submitError}
+              </p>
+            )}
+
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-[#E2E8F0] pt-4">
               <button
                 type="button"
@@ -432,10 +469,11 @@ export function ConsultationModal({
               </button>
               <motion.button
                 type="submit"
+                disabled={submitting}
                 whileTap={{ scale: 0.98 }}
-                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#8B1E2B] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#6E1420]"
+                className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#8B1E2B] px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#6E1420] disabled:opacity-60"
               >
-                Kirim Permintaan Konsultasi
+                {submitting ? "Mengirim..." : "Kirim Permintaan Konsultasi"}
               </motion.button>
             </div>
           </form>

@@ -8,7 +8,8 @@ import {
   useReducedMotion,
   useScroll,
 } from "framer-motion";
-import { ArrowUpRight, MessageCircle, X } from "lucide-react";
+import { ArrowUpRight, Headset, MessageCircle, X } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 const QUICK_TOPICS = [
@@ -79,6 +80,17 @@ export function FloatingWhatsApp() {
                 </div>
 
                 <div className="mt-3 space-y-2">
+                  <Link
+                    href="/dashboard/cs"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#F5D0D5] bg-[#FDF2F4] px-3 py-2.5 text-xs font-semibold text-[#8B1E2B] transition-colors hover:bg-[#fce6ea]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Headset className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>CS Langsung di Dashboard</span>
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </Link>
                   {QUICK_TOPICS.map((topic) => (
                     <a
                       key={topic.label}

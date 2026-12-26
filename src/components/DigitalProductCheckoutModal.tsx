@@ -3,14 +3,18 @@
 import type { DigitalProductItem } from "@/src/data/cakraweb";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   Building2,
   CheckCircle2,
   CreditCard,
+  FileText,
   Mail,
   QrCode,
   ShoppingBag,
+  User,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 interface DigitalProductCheckoutModalProps {
@@ -20,19 +24,19 @@ interface DigitalProductCheckoutModalProps {
 
 const PAYMENT_METHODS = [
   {
-    id: "qris",
+    id: "QRIS",
     label: "QRIS Instan",
     hint: "Scan dari GoPay, OVO, Dana, BCA, atau bank lainnya",
     icon: QrCode,
   },
   {
-    id: "va",
+    id: "VA",
     label: "Virtual Account",
     hint: "BCA, Mandiri, BNI, BRI — verifikasi otomatis",
     icon: CreditCard,
   },
   {
-    id: "transfer",
+    id: "TRANSFER",
     label: "Transfer Bank",
     hint: "Transfer manual ke rekening perusahaan",
     icon: Building2,
@@ -47,13 +51,16 @@ export function DigitalProductCheckoutModal({
   const pressedOutsideRef = useRef(false);
   const titleId = useId();
   const emailId = useId();
+  const nameId = useId();
   const prefersReduced = useReducedMotion();
 
   const [paymentMethod, setPaymentMethod] =
-    useState<(typeof PAYMENT_METHODS)[number]["id"]>("qris");
+    useState<(typeof PAYMENT_METHODS)[number]["id"]>("QRIS");
+  const [customerName, setCustomerName] = useState("");
   const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState<string | null>(null);
-  const [purchased, setPurchased] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [createdInvoice, setCreatedInvoice] = useState<string | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -63,6 +70,16 @@ export function DigitalProductCheckoutModal({
       if (!dialog.open) {
         dialog.showModal();
       }
+      // Prefill otomatis jika pengguna sedang login
+      fetch("/api/auth/me")
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.user) {
+            setCustomerName((prev) => prev || d.user.name || "");
+            setEmail((prev) => prev || d.user.email || "");
+          }
+        })
+        .catch(() => {});
     } else if (dialog.open) {
       dialog.close();
     }
@@ -80,14 +97,45 @@ export function DigitalProductCheckoutModal({
     );
   };
 
-  const handleCheckout = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleCheckout = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setEmailError("Masukkan alamat email yang valid untuk pengiriman file.");
+    if (!product) return;
+    if (!customerName.trim() || customerName.trim().length < 2) {
+      setFormError("Masukkan nama lengkap Anda.");
       return;
     }
-    setEmailError(null);
-    setPurchased(true);
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setFormError("Masukkan alamat email yang valid untuk pengiriman file.");
+      return;
+    }
+
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productSlug: product.id,
+          itemTitle: product.name,
+          itemCategory: product.category,
+          amount: product.priceNumber,
+          customerName: customerName.trim(),
+          customerEmail: email.trim(),
+          paymentMethod,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Gagal membuat pesanan.");
+        return;
+      }
+      setCreatedInvoice(data.order?.invoiceNumber ?? null);
+    } catch {
+      setFormError("Gagal menghubungi server. Coba lagi sesaat.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -125,7 +173,7 @@ export function DigitalProductCheckoutModal({
                 id={titleId}
                 className="mt-1.5 font-heading text-lg font-bold text-[#0F172A] sm:text-xl"
               >
-                {purchased ? "Pesanan Berhasil Dibuat" : product.name}
+                {createdInvoice ? "Pesanan & Faktur Dibuat" : product.name}
               </h1>
             </div>
 
@@ -139,7 +187,7 @@ export function DigitalProductCheckoutModal({
             </button>
           </div>
 
-          {purchased ? (
+          {createdInvoice ? (
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -150,25 +198,36 @@ export function DigitalProductCheckoutModal({
                 <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
               </div>
               <h2 className="mt-4 font-heading text-xl font-bold text-[#0F172A]">
-                Instruksi Pembayaran Terkirim
+                Faktur Tersimpan di Database
               </h2>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#475569]">
-                Tautan pembayaran{" "}
-                <strong className="text-[#0F172A]">{product.price}</strong> dan
-                akses unduh otomatis akan dikirim ke{" "}
-                <strong className="text-[#0F172A]">{email}</strong>.
+              <p className="mt-1.5 font-mono text-sm font-bold text-[#8B1E2B]">
+                {createdInvoice}
               </p>
-              <button
-                type="button"
-                onClick={() => dialogRef.current?.close()}
-                className="mt-6 inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#8B1E2B] px-6 text-sm font-semibold text-white hover:bg-[#6E1420]"
-              >
-                Selesai
-              </button>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#475569]">
+                Pesanan <strong className="text-[#0F172A]">{product.price}</strong>{" "}
+                tercatat untuk <strong className="text-[#0F172A]">{email}</strong>.
+                Silakan cek riwayat faktur atau selesaikan pembayaran.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href={`/transaksi/client/${createdInvoice}`}
+                  onClick={() => dialogRef.current?.close()}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#8B1E2B] px-5 text-sm font-semibold text-white hover:bg-[#6E1420]"
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>Lihat Faktur Resmi</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => dialogRef.current?.close()}
+                  className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] px-5 text-sm font-semibold text-[#0F172A]"
+                >
+                  Selesai
+                </button>
+              </div>
             </motion.div>
           ) : (
-            <form onSubmit={handleCheckout} noValidate className="mt-5 space-y-5">
-              {/* Package Contents Summary */}
+            <form onSubmit={handleCheckout} noValidate className="mt-5 space-y-4">
               <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#475569]">
@@ -191,12 +250,11 @@ export function DigitalProductCheckoutModal({
                 </ul>
               </div>
 
-              {/* Payment Method */}
               <div>
                 <div className="text-xs font-semibold text-[#0F172A]">
                   Pilih Metode Pembayaran
                 </div>
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2 space-y-2">
                   {PAYMENT_METHODS.map((method) => {
                     const Icon = method.icon;
                     const selected = paymentMethod === method.id;
@@ -206,7 +264,7 @@ export function DigitalProductCheckoutModal({
                         type="button"
                         onClick={() => setPaymentMethod(method.id)}
                         aria-pressed={selected}
-                        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
                           selected
                             ? "border-[#8B1E2B] bg-[#FDF2F4]/60"
                             : "border-[#E2E8F0] bg-white hover:border-slate-300"
@@ -235,38 +293,55 @@ export function DigitalProductCheckoutModal({
                 </div>
               </div>
 
-              {/* Delivery Email */}
-              <div>
-                <label
-                  htmlFor={emailId}
-                  className="block text-xs font-semibold text-[#0F172A]"
-                >
-                  Email Pengiriman File &amp; Lisensi *
-                </label>
-                <div className="relative mt-1.5">
-                  <Mail
-                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id={emailId}
-                    type="email"
-                    autoComplete="email"
-                    autoFocus
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    aria-invalid={Boolean(emailError)}
-                    placeholder="nama@emailanda.com"
-                    className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pr-3.5 pl-10 text-sm text-[#0F172A] focus:border-[#8B1E2B]"
-                  />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor={nameId}
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    Nama Lengkap *
+                  </label>
+                  <div className="relative mt-1.5">
+                    <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id={nameId}
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Nama Anda"
+                      className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pr-3 pl-9 text-sm focus:border-[#8B1E2B]"
+                    />
+                  </div>
                 </div>
-                {emailError && (
-                  <p className="mt-1.5 text-xs font-medium text-[#8B1E2B]">
-                    {emailError}
-                  </p>
-                )}
+                <div>
+                  <label
+                    htmlFor={emailId}
+                    className="block text-xs font-semibold text-[#0F172A]"
+                  >
+                    Email Pengiriman *
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id={emailId}
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nama@email.com"
+                      className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pr-3 pl-9 text-sm focus:border-[#8B1E2B]"
+                    />
+                  </div>
+                </div>
               </div>
+
+              {formError && (
+                <div className="flex items-start gap-2 rounded-xl border border-[#F5D0D5] bg-[#FDF2F4] px-3.5 py-2.5 text-xs font-medium text-[#8B1E2B]">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-3 border-t border-[#E2E8F0] pt-4">
                 <button
@@ -278,10 +353,11 @@ export function DigitalProductCheckoutModal({
                 </button>
                 <motion.button
                   type="submit"
+                  disabled={submitting}
                   whileTap={{ scale: 0.98 }}
-                  className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#8B1E2B] px-6 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#6E1420]"
+                  className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl bg-[#8B1E2B] px-6 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#6E1420] disabled:opacity-60"
                 >
-                  Bayar &amp; Unduh Sekarang
+                  {submitting ? "Membuat Faktur..." : "Buat Pesanan & Faktur"}
                 </motion.button>
               </div>
             </form>

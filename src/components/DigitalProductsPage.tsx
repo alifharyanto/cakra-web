@@ -7,40 +7,57 @@ import {
   type DigitalProductItem,
 } from "@/src/data/cakraweb";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  ConsultationModal,
-  type ConsultationContext,
-} from "./ConsultationModal";
 import { DigitalProductCard } from "./DigitalProductCard";
-import { DigitalProductCheckoutModal } from "./DigitalProductCheckoutModal";
 import { FloatingWhatsApp } from "./FloatingWhatsApp";
 import { Navbar } from "./Navbar";
 import { PreFooterAndFooter } from "./PreFooterAndFooter";
 import { ScrollProgressBar } from "./ScrollProgressBar";
 
-export function DigitalProductsPage() {
+export function DigitalProductsPage({
+  products,
+}: {
+  products?: DigitalProductItem[];
+}) {
+  const router = useRouter();
   const [activeCategory, setActiveCategory] =
     useState<DigitalProductCategory>("Semua Produk");
-  const [checkoutProduct, setCheckoutProduct] =
-    useState<DigitalProductItem | null>(null);
-  const [consultationOpen, setConsultationOpen] = useState(false);
-  const [consultationKey, setConsultationKey] = useState(0);
-  const [consultationContext, setConsultationContext] =
-    useState<ConsultationContext | null>(null);
-
+  const [busyId, setBusyId] = useState<string | null>(null);
   const prefersReduced = useReducedMotion();
 
-  const openConsultation = (context?: ConsultationContext) => {
-    setConsultationContext(context ?? null);
-    setConsultationKey((prev) => prev + 1);
-    setConsultationOpen(true);
-  };
+  const productList = products && products.length > 0 ? products : DIGITAL_PRODUCTS;
 
   const filteredProducts =
     activeCategory === "Semua Produk"
-      ? DIGITAL_PRODUCTS
-      : DIGITAL_PRODUCTS.filter((item) => item.category === activeCategory);
+      ? productList
+      : productList.filter((item) => item.category === activeCategory);
+
+  const handleBuy = async (product: DigitalProductItem) => {
+    setBusyId(product.id);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: "DIGITAL_PRODUCT",
+          itemSlug: product.id,
+        }),
+      });
+      if (res.status === 401) {
+        router.push("/auth/login?next=/produk-digital");
+        return;
+      }
+      const data = await res.json();
+      if (res.ok && data.redirectUrl) {
+        router.push(data.redirectUrl);
+      } else {
+        alert(data.error || "Gagal membuat sesi checkout.");
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -52,7 +69,7 @@ export function DigitalProductsPage() {
       </a>
 
       <ScrollProgressBar />
-      <Navbar onOpenConsultation={openConsultation} />
+      <Navbar />
 
       <main id="main-content" tabIndex={-1} className="bg-white outline-none">
         <section className="bg-white pt-14 pb-24 sm:pt-20">
@@ -65,8 +82,8 @@ export function DigitalProductsPage() {
                 Produk Digital Siap Pakai
               </h1>
               <p className="mt-3 text-base text-[#475569]">
-                Hemat waktu pengembangan dengan aset website, sistem bisnis, dan
-                template siap rilis.
+                Hemat waktu pengembangan dengan source code lengkap, tutorial
+                instalasi, dan opsi add-on hosting siap pakai.
               </p>
             </div>
 
@@ -109,27 +126,22 @@ export function DigitalProductsPage() {
 
             <motion.div
               layout={!prefersReduced}
-              className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
+              className={`mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3 ${
+                busyId ? "opacity-80 pointer-events-none" : ""
+              }`}
             >
               <AnimatePresence mode="popLayout">
                 {filteredProducts.map((product) => (
                   <motion.div
                     key={product.id}
                     layout={!prefersReduced}
-                    initial={
-                      prefersReduced ? false : { opacity: 0, scale: 0.97 }
-                    }
+                    initial={prefersReduced ? false : { opacity: 0, scale: 0.97 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={
-                      prefersReduced ? undefined : { opacity: 0, scale: 0.97 }
-                    }
+                    exit={prefersReduced ? undefined : { opacity: 0, scale: 0.97 }}
                     transition={{ duration: 0.24 }}
                     className="flex"
                   >
-                    <DigitalProductCard
-                      product={product}
-                      onBuy={setCheckoutProduct}
-                    />
+                    <DigitalProductCard product={product} onBuy={handleBuy} />
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -138,21 +150,8 @@ export function DigitalProductsPage() {
         </section>
       </main>
 
-      <PreFooterAndFooter onOpenConsultation={openConsultation} />
+      <PreFooterAndFooter onOpenConsultation={() => router.push("/konsultasi")} />
       <FloatingWhatsApp />
-
-      <DigitalProductCheckoutModal
-        key={checkoutProduct?.id ?? "closed"}
-        product={checkoutProduct}
-        onClose={() => setCheckoutProduct(null)}
-      />
-
-      <ConsultationModal
-        key={consultationKey}
-        open={consultationOpen}
-        context={consultationContext}
-        onClose={() => setConsultationOpen(false)}
-      />
     </MotionConfig>
   );
 }

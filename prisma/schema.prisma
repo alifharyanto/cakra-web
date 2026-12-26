@@ -1,0 +1,598 @@
+// Prisma schema untuk CakraWeb — terhubung ke TiDB Cloud (MySQL-compatible protocol).
+// Catatan: TiDB menggunakan protokol MySQL (port 4000, TLS ?sslaccept=strict),
+// bukan protokol PostgreSQL, sehingga provider Prisma harus "mysql".
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+  BOTH
+}
+
+enum SourceCodeType {
+  ZIP
+  GITHUB
+}
+
+enum CheckoutItemType {
+  DIGITAL_PRODUCT
+  WEB_SERVICE
+}
+
+enum CheckoutStatus {
+  DRAFT
+  WAITING_PAYMENT
+  PAID
+  EXPIRED
+  FAILED
+}
+
+enum PaymentMethod {
+  QRIS
+  VA
+  TRANSFER
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+}
+
+enum ConsultationStatus {
+  NEW
+  CONTACTED
+  PROPOSAL
+  CLOSED
+}
+
+enum ProjectStatus {
+  DISCOVERY
+  DESIGN
+  DEVELOPMENT
+  REVIEW
+  LIVE
+  MAINTENANCE
+}
+
+enum TicketCategory {
+  GENERAL
+  BILLING
+  TECHNICAL
+  CUSTOM
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ChatSenderRole {
+  USER
+  ADMIN
+  BOT
+}
+
+model User {
+  id               String       @id @default(cuid())
+  clientCode       String?      @unique @db.VarChar(32)
+  name             String       @db.VarChar(160)
+  email            String       @unique @db.VarChar(191)
+  passwordHash     String?      @db.VarChar(255)
+  role             UserRole     @default(USER)
+  phone            String?      @db.VarChar(40)
+  company          String?      @db.VarChar(160)
+  adminTag         String?      @db.VarChar(80)
+  avatarUrl        String?      @db.VarChar(512)
+  googleId         String?      @unique @db.VarChar(191)
+  authProvider     AuthProvider @default(LOCAL)
+  profileCompleted Boolean      @default(true)
+  emailVerified    DateTime?
+  lastLoginAt      DateTime?
+  lastIpAddress    String?      @db.VarChar(64)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  accounts         Account[]
+  sessions         Session[]
+  orders           Order[]
+  checkoutSessions CheckoutSession[]
+  consultations    Consultation[]
+  projects         ClientProject[]
+  supportTickets   SupportTicket[]
+  supportReplies   SupportMessage[]
+  projectUpdates   ProjectUpdate[]
+  customInvoices   CustomInvoice[]
+  chatConversation ChatConversation?
+  chatMessages     ChatMessage[]
+
+  @@index([role])
+  @@index([authProvider])
+}
+
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String   @db.VarChar(64)
+  providerAccountId String   @db.VarChar(191)
+  type              String   @default("oauth") @db.VarChar(32)
+  accessToken       String?  @db.Text
+  refreshToken      String?  @db.Text
+  idToken           String?  @db.Text
+  tokenType         String?  @db.VarChar(64)
+  scope             String?  @db.VarChar(255)
+  expiresAt         Int?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @db.VarChar(191)
+  userId       String
+  expiresAt    DateTime
+  userAgent    String?  @db.VarChar(255)
+  ipAddress    String?  @db.VarChar(64)
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model DigitalProduct {
+  id              String         @id @default(cuid())
+  slug            String         @unique @db.VarChar(120)
+  name            String         @db.VarChar(200)
+  category        String         @db.VarChar(80)
+  priceNumber     Int
+  priceLabel      String         @db.VarChar(64)
+  summary         String         @db.Text
+  description     String?        @db.Text
+  imageUrl        String         @db.VarChar(512)
+  imageAlt        String         @db.VarChar(255)
+  demoUrl         String         @db.VarChar(512)
+  downloadUrl     String?        @db.VarChar(512)
+  sourceType      SourceCodeType @default(ZIP)
+  sourceUrl       String?        @db.VarChar(512)
+  installTutorial String?        @db.Text
+  includes        Json
+  isFeatured      Boolean        @default(false)
+  isActive        Boolean        @default(true)
+  sortOrder       Int            @default(0)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  addons           ProductAddon[]
+  orders           Order[]
+  checkoutSessions CheckoutSession[]
+
+  @@index([category])
+  @@index([isActive, sortOrder])
+}
+
+model ProductAddon {
+  id          String   @id @default(cuid())
+  productId   String?
+  name        String   @db.VarChar(160)
+  description String?  @db.VarChar(300)
+  priceNumber Int
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product DigitalProduct? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, isActive])
+  @@index([isActive, sortOrder])
+}
+
+model PricingTier {
+  id            String   @id @default(cuid())
+  slug          String   @unique @db.VarChar(120)
+  name          String   @db.VarChar(120)
+  target        String   @db.VarChar(200)
+  priceLabel    String   @db.VarChar(100)
+  checkoutPrice Int      @default(550000)
+  checkoutLabel String   @default("Pembayaran Awal") @db.VarChar(100)
+  periodNote    String   @db.VarChar(160)
+  popular       Boolean  @default(false)
+  description   String   @db.Text
+  features      Json
+  ctaLabel      String   @db.VarChar(100)
+  isCustomLink  Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  orders           Order[]
+  checkoutSessions CheckoutSession[]
+
+  @@index([isActive, sortOrder])
+}
+
+model CheckoutSession {
+  id                    String           @id @default(cuid())
+  sessionToken          String           @unique @db.VarChar(64)
+  userId                String
+  itemType              CheckoutItemType
+  itemSlug              String           @db.VarChar(120)
+  productId             String?
+  pricingTierId         String?
+  selectedAddonIds      Json?
+  baseAmount            Int
+  addonsAmount          Int              @default(0)
+  totalAmount           Int
+  websiteName           String?          @db.VarChar(160)
+  projectDescription    String?          @db.Text
+  contactName           String?          @db.VarChar(160)
+  contactEmail          String?          @db.VarChar(191)
+  contactWhatsapp       String?          @db.VarChar(40)
+  midtransOrderId       String?          @unique @db.VarChar(100)
+  midtransTransactionId String?          @db.VarChar(120)
+  qrisUrl               String?          @db.Text
+  qrisString            String?          @db.Text
+  status                CheckoutStatus   @default(DRAFT)
+  orderId               String?          @unique @db.VarChar(64)
+  expiresAt             DateTime
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product     DigitalProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  pricingTier PricingTier?    @relation(fields: [pricingTierId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model FaqItem {
+  id        String   @id @default(cuid())
+  slug      String   @unique @db.VarChar(120)
+  question  String   @db.VarChar(300)
+  answer    String   @db.Text
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  slug        String   @unique @db.VarChar(120)
+  initials    String   @db.VarChar(8)
+  avatarTone  String   @default("maroon") @db.VarChar(16)
+  name        String   @db.VarChar(120)
+  roleCompany String   @db.VarChar(180)
+  quote       String   @db.Text
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model Order {
+  id                    String        @id @default(cuid())
+  invoiceNumber         String        @unique @db.VarChar(64)
+  userId                String?
+  productId             String?
+  pricingTierId         String?
+  checkoutSessionId     String?       @unique @db.VarChar(64)
+  itemTitle             String        @db.VarChar(220)
+  itemCategory          String        @db.VarChar(80)
+  customerName          String        @db.VarChar(160)
+  customerEmail         String        @db.VarChar(191)
+  customerPhone         String?       @db.VarChar(40)
+  customerCompany       String?       @db.VarChar(160)
+  baseAmount            Int           @default(0)
+  addonsAmount          Int           @default(0)
+  amount                Int
+  selectedAddons        Json?
+  paymentMethod         PaymentMethod @default(QRIS)
+  status                OrderStatus   @default(PENDING)
+  midtransOrderId       String?       @unique @db.VarChar(100)
+  midtransTransactionId String?       @db.VarChar(120)
+  midtransStatus        String?       @db.VarChar(40)
+  qrisUrl               String?       @db.Text
+  websiteName           String?       @db.VarChar(160)
+  projectDescription    String?       @db.Text
+  paidAt                DateTime?
+  notes                 String?       @db.Text
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  product     DigitalProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  pricingTier PricingTier?    @relation(fields: [pricingTierId], references: [id], onDelete: SetNull)
+  project     ClientProject?
+
+  @@index([userId])
+  @@index([customerEmail])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Consultation {
+  id          String             @id @default(cuid())
+  userId      String?
+  name        String             @db.VarChar(160)
+  company     String             @db.VarChar(160)
+  email       String             @db.VarChar(191)
+  whatsapp    String             @db.VarChar(40)
+  projectType String             @db.VarChar(160)
+  source      String?            @db.VarChar(120)
+  notes       String?            @db.Text
+  status      ConsultationStatus @default(NEW)
+  adminNote   String?            @db.Text
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ClientProject {
+  id                String        @id @default(cuid())
+  publicId          String        @unique @db.VarChar(32)
+  code              String        @unique @db.VarChar(64)
+  userId            String
+  orderId           String?       @unique @db.VarChar(64)
+  title             String        @db.VarChar(200)
+  websiteName       String?       @db.VarChar(160)
+  description       String?       @db.Text
+  contactName       String?       @db.VarChar(160)
+  contactEmail      String?       @db.VarChar(191)
+  contactWhatsapp   String?       @db.VarChar(40)
+  picName           String?       @db.VarChar(120)
+  packageName       String        @db.VarChar(160)
+  domain            String?       @db.VarChar(191)
+  status            ProjectStatus @default(DISCOVERY)
+  statusLabel       String?       @db.VarChar(200)
+  summarySentence   String?       @db.VarChar(240)
+  scheduleConfirmed Boolean       @default(false)
+  workflowSteps     Json?
+  currentStepIndex  Int           @default(0)
+  demoUrl           String?       @db.VarChar(512)
+  finalUrl          String?       @db.VarChar(512)
+  completedAt       DateTime?
+  actionRequired    Boolean       @default(false)
+  actionTitle       String?       @db.VarChar(160)
+  actionDescription String?       @db.Text
+  actionCtaLabel    String?       @db.VarChar(60)
+  actionCtaUrl      String?       @db.VarChar(512)
+  estimatedDays     Int?
+  progress          Int           @default(0)
+  startDate         DateTime      @default(now())
+  dueDate           DateTime?
+  notes             String?       @db.Text
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order   Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  tasks   ProjectTask[]
+  updates ProjectUpdate[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model ProjectTask {
+  id          String        @id @default(cuid())
+  projectId   String
+  stage       ProjectStatus
+  title       String        @db.VarChar(200)
+  isCompleted Boolean       @default(false)
+  completedAt DateTime?
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  project ClientProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, stage, sortOrder])
+}
+
+model ProjectUpdate {
+  id             String   @id @default(cuid())
+  projectId      String
+  authorId       String?
+  authorName     String   @db.VarChar(160)
+  body           String   @db.Text
+  attachmentUrl  String?  @db.VarChar(512)
+  attachmentName String?  @db.VarChar(200)
+  isInternal     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  project ClientProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author  User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, isInternal, createdAt])
+}
+
+model ChatConversation {
+  id                    String         @id @default(cuid())
+  userId                String         @unique @db.VarChar(64)
+  lastMessageAt         DateTime       @default(now())
+  lastMessagePreview    String?        @db.VarChar(255)
+  lastSenderRole        ChatSenderRole @default(USER)
+  unreadForUser         Int            @default(0)
+  unreadForAdmin        Int            @default(0)
+  autoReplySentForMsgId String?        @db.VarChar(64)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@index([lastMessageAt])
+  @@index([unreadForAdmin])
+}
+
+model ChatMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  senderId       String?
+  senderRole     ChatSenderRole @default(USER)
+  senderName     String         @db.VarChar(160)
+  message        String         @db.Text
+  createdAt      DateTime       @default(now())
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User?            @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+}
+
+model TrafficLog {
+  id        String   @id @default(cuid())
+  path      String   @db.VarChar(255)
+  method    String   @db.VarChar(12)
+  ipAddress String?  @db.VarChar(64)
+  userAgent String?  @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([path])
+}
+
+model SupportTicket {
+  id                    String         @id @default(cuid())
+  ticketNumber          String         @unique @db.VarChar(64)
+  userId                String
+  subject               String         @db.VarChar(200)
+  category              TicketCategory @default(GENERAL)
+  priority              TicketPriority @default(MEDIUM)
+  status                TicketStatus   @default(OPEN)
+  unreadForUser         Int            @default(0)
+  unreadForAdmin        Int            @default(0)
+  autoReplySentForMsgId String?        @db.VarChar(64)
+  expiresAt             DateTime?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([updatedAt])
+}
+
+model SupportMessage {
+  id             String   @id @default(cuid())
+  ticketId       String
+  senderId       String?
+  senderRole     String   @default("USER") @db.VarChar(16)
+  senderName     String   @db.VarChar(160)
+  message        String   @db.Text
+  attachmentUrl  String?  @db.VarChar(512)
+  attachmentType String?  @db.VarChar(24)
+  attachmentName String?  @db.VarChar(255)
+  productRef     Json?
+  createdAt      DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User?         @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+model MediaAsset {
+  id        String   @id @default(cuid())
+  filename  String   @db.VarChar(255)
+  mimeType  String   @db.VarChar(80)
+  sizeBytes Int
+  data      String   @db.LongText
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model BusinessProfile {
+  id           String   @id @default("default") @db.VarChar(32)
+  businessName String   @default("CakraWeb") @db.VarChar(160)
+  legalName    String?  @db.VarChar(200)
+  about        String   @db.Text
+  email        String   @db.VarChar(191)
+  phone        String   @db.VarChar(64)
+  address      String?  @db.Text
+  logoUrl      String?  @db.VarChar(512)
+  instagram    String?  @db.VarChar(255)
+  facebook     String?  @db.VarChar(255)
+  linkedin     String?  @db.VarChar(255)
+  tiktok       String?  @db.VarChar(255)
+  twitter      String?  @db.VarChar(255)
+  youtube      String?  @db.VarChar(255)
+  updatedAt    DateTime @updatedAt
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique @db.VarChar(120)
+  value     String   @db.Text
+  label     String   @db.VarChar(160)
+  updatedAt DateTime @updatedAt
+}
+
+model CustomInvoice {
+  id                    String      @id @default(cuid())
+  code                  String      @unique @db.VarChar(32)
+  invoiceNumber         String      @unique @db.VarChar(64)
+  userId                String?
+  recipientName         String?     @db.VarChar(160)
+  details               String      @db.Text
+  amount                Int
+  status                OrderStatus @default(PENDING)
+  midtransOrderId       String?     @unique @db.VarChar(100)
+  midtransTransactionId String?     @db.VarChar(120)
+  qrisUrl               String?     @db.Text
+  qrString              String?     @db.Text
+  orderId               String?     @unique @db.VarChar(64)
+  paidAt                DateTime?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([userId])
+  @@index([createdAt])
+}

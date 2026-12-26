@@ -2,8 +2,9 @@
 
 import type { DigitalProductItem } from "@/src/data/cakraweb";
 import { motion } from "framer-motion";
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, Eye } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 
 export function DigitalProductCard({
   product,
@@ -21,6 +22,7 @@ export function DigitalProductCard({
             src={product.imageUrl}
             alt={product.imageAlt}
             fill
+            unoptimized={product.imageUrl.startsWith("/api/media/")}
             sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 380px"
             className="object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -50,15 +52,13 @@ export function DigitalProductCard({
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <a
-              href={product.demoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={`/produk-digital/${product.id}`}
               className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#8B1E2B]/40 hover:text-[#8B1E2B] sm:text-sm"
             >
-              <span>Lihat Demo</span>
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Detail</span>
+            </Link>
 
             <motion.button
               type="button"

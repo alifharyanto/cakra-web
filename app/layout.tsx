@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
+import { TrafficTracker } from "@/src/components/TrafficTracker";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -38,15 +40,25 @@ export default function RootLayout({
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${spaceGrotesk.variable} ${dmSans.variable}`}
     >
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var s=localStorage.getItem('cakra_sidebar_collapsed');document.documentElement.dataset.sidebar=s==='1'?'collapsed':'expanded';}catch(e){}",
+          }}
+        />
         <link
           rel="stylesheet"
           href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,600,700&display=swap"
         />
       </head>
       <body className="bg-white text-[#0F172A] antialiased selection:bg-[#FDF2F4] selection:text-[#8B1E2B]">
+        <Suspense fallback={null}>
+          <TrafficTracker />
+        </Suspense>
         {children}
       </body>
     </html>

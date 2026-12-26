@@ -7,14 +7,17 @@ import Link from "next/link";
 import { DigitalProductCard } from "./DigitalProductCard";
 
 interface FeaturedDigitalProductsSectionProps {
+  products?: DigitalProductItem[];
   onBuy: (product: DigitalProductItem) => void;
 }
 
 export function FeaturedDigitalProductsSection({
+  products,
   onBuy,
 }: FeaturedDigitalProductsSectionProps) {
   const prefersReduced = useReducedMotion();
-  const featured = DIGITAL_PRODUCTS.slice(0, 3);
+  const list = products && products.length > 0 ? products : DIGITAL_PRODUCTS;
+  const featured = list.slice(0, 3);
 
   return (
     <section id="produk-unggulan" className="bg-white py-20 lg:py-24">
@@ -42,7 +45,7 @@ export function FeaturedDigitalProductsSection({
             href="/produk-digital"
             className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#8B1E2B] hover:underline"
           >
-            <span>Lihat Semua 6 Produk</span>
+            <span>Lihat Semua {list.length} Produk</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>

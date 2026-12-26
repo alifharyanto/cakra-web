@@ -1,16 +1,18 @@
 "use client";
 
-import { FAQ_ITEMS } from "@/src/data/cakraweb";
+import { FAQ_ITEMS, type FaqItem } from "@/src/data/cakraweb";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { useState } from "react";
 
 interface FaqSectionProps {
+  faqs?: FaqItem[];
   onOpenConsultation: (context?: { source?: string }) => void;
 }
 
-export function FaqSection({ onOpenConsultation }: FaqSectionProps) {
-  const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
+export function FaqSection({ faqs, onOpenConsultation }: FaqSectionProps) {
+  const faqList = faqs && faqs.length > 0 ? faqs : FAQ_ITEMS;
+  const [openFaqId, setOpenFaqId] = useState<string | null>(faqList[0]?.id ?? null);
   const prefersReduced = useReducedMotion();
 
   const toggleFaq = (id: string) => {
@@ -46,7 +48,7 @@ export function FaqSection({ onOpenConsultation }: FaqSectionProps) {
         </div>
 
         <div className="mt-8 space-y-3">
-          {FAQ_ITEMS.map((faq) => {
+          {faqList.map((faq) => {
             const isOpen = openFaqId === faq.id;
             const panelId = `faq-panel-${faq.id}`;
             return (

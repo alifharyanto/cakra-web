@@ -1,14 +1,15 @@
 "use client";
 
-import type { DigitalProductItem } from "@/src/data/cakraweb";
+import type {
+  DigitalProductItem,
+  FaqItem,
+  PricingTier,
+  TestimonialItem,
+} from "@/src/data/cakraweb";
+import type { PublicSiteSettings } from "@/src/lib/cms";
 import { MotionConfig } from "framer-motion";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ClientMarqueeStats } from "./ClientMarqueeStats";
-import {
-  ConsultationModal,
-  type ConsultationContext,
-} from "./ConsultationModal";
-import { DigitalProductCheckoutModal } from "./DigitalProductCheckoutModal";
 import { FaqSection } from "./FaqSection";
 import { FeaturedDigitalProductsSection } from "./FeaturedDigitalProductsSection";
 import { FloatingWhatsApp } from "./FloatingWhatsApp";
@@ -19,18 +20,68 @@ import { PricingFaqSection } from "./PricingFaqSection";
 import { ScrollProgressBar } from "./ScrollProgressBar";
 import { TestimonialsMarqueeSection } from "./TestimonialsMarqueeSection";
 
-export function CakraWebApp() {
-  const [checkoutProduct, setCheckoutProduct] =
-    useState<DigitalProductItem | null>(null);
-  const [consultationOpen, setConsultationOpen] = useState(false);
-  const [consultationKey, setConsultationKey] = useState(0);
-  const [consultationContext, setConsultationContext] =
-    useState<ConsultationContext | null>(null);
+interface CakraWebAppProps {
+  products?: DigitalProductItem[];
+  pricingTiers?: (PricingTier & {
+    isCustomLink?: boolean;
+    checkoutPrice?: number;
+  })[];
+  faqs?: FaqItem[];
+  testimonials?: TestimonialItem[];
+  settings?: PublicSiteSettings;
+}
 
-  const openConsultation = (context?: ConsultationContext) => {
-    setConsultationContext(context ?? null);
-    setConsultationKey((prev) => prev + 1);
-    setConsultationOpen(true);
+export function CakraWebApp({
+  products,
+  pricingTiers,
+  faqs,
+  testimonials,
+  settings,
+}: CakraWebAppProps) {
+  const router = useRouter();
+
+  const startCheckout = async (
+    itemType: "DIGITAL_PRODUCT" | "WEB_SERVICE",
+    itemSlug: string
+  ) => {
+    const res = await fetch("/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemType, itemSlug }),
+    });
+    if (res.status === 401) {
+      const next = itemType === "WEB_SERVICE" ? "/#harga" : "/produk-digital";
+      router.push(`/auth/login?next=${encodeURIComponent(next)}`);
+      return;
+    }
+    const data = await res.json();
+    if (res.ok && data.redirectUrl) {
+      router.push(data.redirectUrl);
+    } else {
+      alert(data.error || "Gagal memulai checkout. Pastikan Anda sudah login.");
+    }
+  };
+
+  const waNumber = (settings?.whatsappNumber || "6281188804210").replace(
+    /\D/g,
+    ""
+  );
+
+  const openPackageWhatsapp = (tierSlug: string) => {
+    const tier = pricingTiers?.find((t) => t.id === tierSlug);
+    const label = tier
+      ? `${tier.name} (${tier.priceLabel})`
+      : tierSlug;
+    const text = `Halo tim CakraWeb, saya tertarik memesan jasa pembuatan website paket *${label}*. Mohon info detail & estimasi pengerjaannya.`;
+    window.open(
+      `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  const openConsultation = () => {
+    router.push("/konsultasi");
   };
 
   return (
@@ -43,32 +94,29 @@ export function CakraWebApp() {
       </a>
 
       <ScrollProgressBar />
-      <Navbar onOpenConsultation={openConsultation} />
+      <Navbar announcementText={settings?.announcementText} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
         <HeroSection onOpenConsultation={openConsultation} />
         <ClientMarqueeStats />
-        <FeaturedDigitalProductsSection onBuy={setCheckoutProduct} />
-        <PricingFaqSection onOpenConsultation={openConsultation} />
-        <TestimonialsMarqueeSection />
-        <FaqSection onOpenConsultation={openConsultation} />
+        <FeaturedDigitalProductsSection
+          products={products}
+          onBuy={(product) => startCheckout("DIGITAL_PRODUCT", product.id)}
+        />
+        <PricingFaqSection
+          tiers={pricingTiers}
+          onBuyPackage={openPackageWhatsapp}
+          onOpenConsultation={openConsultation}
+        />
+        <TestimonialsMarqueeSection testimonials={testimonials} />
+        <FaqSection faqs={faqs} onOpenConsultation={openConsultation} />
       </main>
 
-      <PreFooterAndFooter onOpenConsultation={openConsultation} />
+      <PreFooterAndFooter
+        onOpenConsultation={openConsultation}
+        settings={settings}
+      />
       <FloatingWhatsApp />
-
-      <DigitalProductCheckoutModal
-        key={checkoutProduct?.id ?? "closed"}
-        product={checkoutProduct}
-        onClose={() => setCheckoutProduct(null)}
-      />
-
-      <ConsultationModal
-        key={consultationKey}
-        open={consultationOpen}
-        context={consultationContext}
-        onClose={() => setConsultationOpen(false)}
-      />
     </MotionConfig>
   );
 }
